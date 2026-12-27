@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Switch } from "@/components/ui/switch"
 
-import { Command, copy, OptionRow } from "@/components/common"
+import { Command, ConfirmDialog, copy, OptionRow } from "@/components/common"
 import { api, behind, type Node, outdatedAgents } from "@/lib/api"
 import { upgradeCommand } from "@/lib/commands"
 
@@ -43,6 +43,110 @@ function VersionPair({ current, latest }: { current: string; latest: string }) {
   )
 }
 
+type HubUpdateState = "unavailable" | "idle" | "queued" | "running" | "current" | "success" | "error"
+type HubUpdate = { state: HubUpdateState }
+
+const updateStatus: Record<HubUpdateState, string> = {
+  unavailable: "启用宿主机更新服务后，即可在这里更新 Hub。",
+  idle: "",
+  queued: "已提交更新请求，正在等待宿主机处理。",
+  running: "正在更新，Hub 重启时连接可能短暂中断。",
+  current: "已在运行最新镜像。",
+  success: "Hub 更新完成。",
+  error: "更新未完成，请查看宿主机更新服务日志后重试。",
+}
+
+function updateInProgress(state: HubUpdateState) {
+  return state === "queued" || state === "running"
+}
+
+function HubVersionCard({ versions, reload }: { versions: Versions; reload: () => void }) {
+  const [update, setUpdate] = useState<HubUpdate | null>(null)
+  const [confirm, setConfirm] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const loading = update === null
+  const updating = update !== null && updateInProgress(update.state)
+
+  useEffect(() => {
+    if (!loading && !updating) return
+    const lifetime = new AbortController()
+    let timer: ReturnType<typeof setTimeout> | undefined
+
+    async function check() {
+      const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(10_000)])
+      try {
+        const next = await api<HubUpdate>("/hub-update", { signal, cache: "no-store" })
+        if (lifetime.signal.aborted) return
+        setUpdate(next)
+        if (updating && !updateInProgress(next.state)) reload()
+        if (!updateInProgress(next.state)) return
+      } catch {
+        if (lifetime.signal.aborted) return
+        // A normal container restart can drop a status request. Resume when it answers again.
+      }
+      timer = setTimeout(check, 2_000)
+    }
+
+    void check()
+    return () => {
+      lifetime.abort()
+      clearTimeout(timer)
+    }
+  }, [loading, reload, updating])
+
+  async function requestUpdate() {
+    setSubmitting(true)
+    try {
+      const next = await api<HubUpdate>("/hub-update", { method: "POST", body: "{}" })
+      setUpdate(next)
+      setConfirm(false)
+    } catch (error) {
+      toast.error((error as Error).message)
+      setUpdate(null)
+      setConfirm(false)
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <Card className="gap-4 p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-medium">hub</h3>
+        <div className="flex flex-wrap items-center gap-3">
+          <VersionPair current={versions.hub} latest={versions.hub_latest} />
+          {behind(versions.hub, versions.hub_latest) && (
+            <Button size="sm" variant="ghost" asChild>
+              <a href={releaseUrl("1331244/monitor", versions.hub_latest)} target="_blank" rel="noreferrer">
+                发布说明
+              </a>
+            </Button>
+          )}
+          {update && update.state !== "unavailable" && (
+            <Button size="sm" disabled={submitting || updating} onClick={() => setConfirm(true)}>
+              {updating ? "更新中" : "在线更新"}
+            </Button>
+          )}
+        </div>
+      </div>
+      <p role="status" className="text-xs text-muted-foreground empty:sr-only">
+        {update ? updateStatus[update.state] : ""}
+      </p>
+      {confirm && (
+        <ConfirmDialog
+          title="在线更新 Hub"
+          description="宿主机会检查并拉取最新镜像。如有新版，Hub 将短暂重启，探针会自动重新连接。"
+          confirmLabel={submitting ? "提交中" : "检查并更新"}
+          busy={submitting}
+          locked={submitting}
+          onClose={() => setConfirm(false)}
+          onConfirm={() => void requestUpdate()}
+        />
+      )}
+    </Card>
+  )
+}
+
 /** Outdated nodes grouped by the version they run, oldest first. */
 function byVersion(nodes: Node[]): [string, Node[]][] {
   const groups = new Map<string, Node[]>()
@@ -54,9 +158,6 @@ function byVersion(nodes: Node[]): [string, Node[]][] {
  * What is published for the hub and the agents. Its own route rather than a
  * banner on the node list; the dot in the navigation is what says there is
  * something here.
- *
- * The hub card names the release alone: how to take it depends on how the hub
- * was installed, script or container, which the hub cannot tell.
  */
 export function Update({ versions, reload, nodes, site, refusal }: {
   versions: Versions | null
@@ -95,21 +196,7 @@ export function Update({ versions, reload, nodes, site, refusal }: {
         </Card>
       )}
 
-      <Card className="gap-4 p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-medium">hub</h3>
-          <div className="flex items-center gap-3">
-            <VersionPair current={versions.hub} latest={versions.hub_latest} />
-            {behind(versions.hub, versions.hub_latest) && (
-              <Button size="sm" variant="ghost" asChild>
-                <a href={releaseUrl("1331244/monitor", versions.hub_latest)} target="_blank" rel="noreferrer">
-                  发布说明
-                </a>
-              </Button>
-            )}
-          </div>
-        </div>
-      </Card>
+      <HubVersionCard versions={versions} reload={reload} />
 
       <Card className="gap-4 p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">

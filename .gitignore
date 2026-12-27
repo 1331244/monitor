@@ -1,4 +1,5 @@
 /target
+/hub-update/
 /web-admin/node_modules
 /web-admin/dist
 *.db

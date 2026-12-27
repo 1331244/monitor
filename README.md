@@ -30,6 +30,30 @@ Hub 自带默认主题和 Horizon Neo，可在后台「主题」页选择。手�
 
 Horizon Neo 的安装包及许可文件位于 `vendor/horizon-neo/`，构建 Hub 时会嵌入二进制。 [原主题](https://github.com/imrelax/Komari-Theme-Horizon-Neo)
 
+## Docker Compose 部署
+
+在部署目录下载 `compose.yaml`，然后拉取镜像并启动。配置默认使用 `ghcr.io/1331244/monitor:latest`，Hub 的数据库和主题存放在 Docker 数据卷中。
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/1331244/monitor/main/compose.yaml -o compose.yaml
+docker compose pull hub
+docker compose up -d hub
+```
+
+Hub 默认监听宿主机的 `127.0.0.1:28080`，可以通过 HTTPS 反向代理对外提供服务。已有部署可保留原 Compose 文件和数据挂载，把 `hub` 的 `image` 改为 `ghcr.io/1331244/monitor:latest`。手动升级时执行上述两条 `docker compose` 命令即可。
+
+### 在后台更新 Hub
+
+使用 systemd 的 Linux Docker Compose 宿主机可以启用在线更新。将 Release 中的 `compose.override.yaml` 和 `hub-update.sh` 下载到部署目录。部署目录、父目录和 Compose 配置须由 root 管理。首次安装宿主机服务后，拉取镜像并启动 Hub。
+
+```sh
+sudo bash ./hub-update.sh --install "$PWD"
+sudo docker compose pull hub
+sudo docker compose up -d hub
+```
+
+以后可在「后台 → 更新 → 在线更新」检查并更新。宿主机核对正式版与 `latest` 镜像，重建 Hub 容器并检查服务是否恢复。服务启动失败时会尝试恢复更新前的镜像。排查失败可运行 `journalctl -u monitor-hub-update.service`。
+
 ## 发布 Agent
 
 面板复制的命令从 Hub 取安装脚本，再由 Hub 从 `1331244/agent` 的最新正式 Release 下载并验签。

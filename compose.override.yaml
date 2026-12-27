@@ -1,0 +1,10 @@
+services:
+  hub:
+    volumes:
+      - type: bind
+        source: ./hub-update/requests
+        target: /run/monitor-update/requests
+      - type: bind
+        source: ./hub-update/status
+        target: /run/monitor-update/status
+        read_only: true

@@ -1,0 +1,11 @@
+services:
+  hub:
+    image: ghcr.io/1331244/monitor:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:28080:28080"
+    volumes:
+      - monitor-data:/data
+
+volumes:
+  monitor-data:
