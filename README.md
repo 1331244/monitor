@@ -24,6 +24,12 @@
 agent (Linux)  ──WebSocket / JSON-RPC 2.0──▶  hub (axum + SQLite)  ──▶  后台 + 状态页
 ```
 
+## 内置主题
+
+Hub 自带默认主题和 Horizon Neo，可在后台「主题」页选择。手动安装的同名版本会优先显示，删除后会恢复同名内置版本。
+
+Horizon Neo 的安装包及许可文件位于 `vendor/horizon-neo/`，构建 Hub 时会嵌入二进制。 [原主题](https://github.com/imrelax/Komari-Theme-Horizon-Neo)
+
 ## 发布 Agent
 
 面板复制的命令从 Hub 取安装脚本，再由 Hub 从 `1331244/agent` 的最新正式 Release 下载并验签。

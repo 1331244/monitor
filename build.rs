@@ -1,9 +1,8 @@
-//! Puts the pinned default theme where `rust-embed` will find it, and in a
+//! Puts the built-in themes where `rust-embed` will find them, and in a
 //! release build compresses the frontends' hashed assets ahead of time.
 //!
-//! The hub embeds a built theme, which `scripts/theme.sh` fetches. Running it
-//! here lets a plain `cargo build` proceed without a setup step, taking its
-//! input from `web-theme.pin` rather than a hand-maintained directory.
+//! `scripts/theme.sh` fetches the pinned default theme and unpacks the vendored
+//! Horizon Neo theme. Running it here also supports plain `cargo build`.
 
 use std::fmt::Write as _;
 use std::io::{Read, Write};
@@ -17,6 +16,8 @@ fn main() {
     // failure inside rust-embed.
     println!("cargo:rerun-if-changed=web-theme.pin");
     println!("cargo:rerun-if-changed=target/theme/.pin");
+    println!("cargo:rerun-if-changed=vendor/horizon-neo/theme.tar.gz");
+    println!("cargo:rerun-if-changed=target/horizon-neo/.pin");
     println!("cargo:rerun-if-changed=scripts/theme.sh");
 
     match Command::new("sh").arg("scripts/theme.sh").status() {
@@ -25,7 +26,7 @@ fn main() {
         Err(e) => panic!("could not run scripts/theme.sh: {e}"),
     }
 
-    // A debug build leaves both tables empty: rust-embed then reads every file
+    // A debug build leaves the tables empty: rust-embed then reads every file
     // from disk, so a rebuilt panel is served without recompiling the hub. The
     // `packed_assets` cfg carries the same decision to `frontend.rs`, which
     // then leaves `assets/` out of rust-embed.
@@ -37,7 +38,9 @@ fn main() {
     let out = PathBuf::from(env::var_os("OUT_DIR").expect("cargo sets OUT_DIR"));
     write_agent_signing_key(&out);
     let mut code = String::new();
-    for (table, dist) in [("ADMIN", "web-admin/dist"), ("THEME", "target/theme/dist")] {
+    for (table, dist) in
+        [("ADMIN", "web-admin/dist"), ("THEME", "target/theme/dist"), ("HORIZON", "target/horizon-neo/dist")]
+    {
         let mut files = Vec::new();
         if release {
             println!("cargo:rerun-if-changed={dist}");

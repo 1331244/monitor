@@ -1,7 +1,5 @@
 #!/bin/sh
-# Materialises the pinned default theme into target/theme/, where rust-embed
-# picks it up. The hub embeds a built theme derived from web-theme.pin, placed
-# outside any working tree so nothing can drift from the pin.
+# Materialises the built-in themes where rust-embed picks them up.
 #
 # Called by build.rs, and by CI before cargo runs so that the download happens
 # on the runner rather than inside the cross container, which does not
@@ -9,6 +7,27 @@
 set -eu
 
 cd "$(dirname "$0")/.."
+
+# Horizon Neo is vendored as the same archive that the panel can install.
+HORIZON=vendor/horizon-neo/theme.tar.gz
+HORIZON_DEST=target/horizon-neo
+HORIZON_SHA=$(sha256sum "$HORIZON" | cut -d' ' -f1)
+if [ ! -f "$HORIZON_DEST/.pin" ] || [ "$(cat "$HORIZON_DEST/.pin")" != "$HORIZON_SHA" ] ||
+  [ ! -f "$HORIZON_DEST/theme.json" ] || [ ! -f "$HORIZON_DEST/dist/index.html" ]; then
+  mkdir -p target
+  STAGING=$(mktemp -d target/.horizon-neo.XXXXXX)
+  trap 'rm -rf "$STAGING"' EXIT
+  tar xzf "$HORIZON" -C "$STAGING"
+  [ -f "$STAGING/theme.json" ] && [ -f "$STAGING/dist/index.html" ] ||
+    { echo 'Horizon Neo archive is missing theme.json or dist/index.html' >&2; exit 1; }
+  cp "$STAGING/LICENSE" "$STAGING/dist/horizon-neo-license.txt"
+  cp "$STAGING/THIRD_PARTY_NOTICES.md" "$STAGING/dist/horizon-neo-notices.md"
+  printf '%s\n' "$HORIZON_SHA" >"$STAGING/.pin"
+  rm -rf "$HORIZON_DEST"
+  mv "$STAGING" "$HORIZON_DEST"
+  trap - EXIT
+fi
+
 # read returns 1 at EOF, which is also what a pin file without a trailing
 # newline produces; the fields are set either way. Unguarded, set -e would exit
 # here silently and build.rs would report only the empty output.

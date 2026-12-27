@@ -1,4 +1,4 @@
-//! Built-in admin UI plus a replaceable public theme.
+//! Built-in admin UI and public themes, with optional overrides on disk.
 
 use std::fs;
 use std::io::Read;
@@ -30,6 +30,11 @@ struct AdminAssets;
 #[cfg_attr(packed_assets, exclude = "assets/*")]
 struct DefaultThemeAssets;
 
+#[derive(RustEmbed)]
+#[folder = "target/horizon-neo/dist"]
+#[cfg_attr(packed_assets, exclude = "assets/*")]
+struct HorizonAssets;
+
 /// One file under a built frontend's `assets/`, as `build.rs` embeds it.
 // A debug build's tables are empty, and a release build has a `Plain` entry
 // only when some asset does not compress, so either variant may go unused.
@@ -42,7 +47,7 @@ enum Body {
     Packed { br: &'static [u8], gzip: &'static [u8] },
 }
 
-/// `ADMIN` and `THEME`: (path below the dist directory, body), sorted by path.
+/// Frontend asset tables, sorted by path below each dist directory.
 mod packed {
     use super::Body;
     include!(concat!(env!("OUT_DIR"), "/packed.rs"));
@@ -56,6 +61,14 @@ mod packed {
 #[folder = "target/theme"]
 #[include = "preview.png"]
 struct DefaultPreview;
+
+#[derive(RustEmbed)]
+#[folder = "target/horizon-neo"]
+#[include = "preview.png"]
+struct HorizonPreview;
+
+const DEFAULT_SHORT: &str = "default";
+const HORIZON_SHORT: &str = "horizon-neo";
 
 #[derive(Clone, Deserialize, Serialize)]
 pub struct Theme {
@@ -137,6 +150,15 @@ fn respond(
     if let Some(root) = external_theme(&app.themes, &theme) {
         if let Some(response) = disk(&root, path, known, shell) {
             return response;
+        }
+    }
+    if theme == HORIZON_SHORT {
+        let files = (packed::HORIZON, accept);
+        if let Some(response) = embedded_file::<HorizonAssets>(path, known, files, shell) {
+            return response;
+        }
+        if !is_asset(path) && setting.is_none() {
+            return embedded::<HorizonAssets>(path, "Horizon Neo 主题缺失", known, files, shell);
         }
     }
     embedded::<DefaultThemeAssets>(
@@ -261,15 +283,12 @@ fn embedded<T: RustEmbed>(
     requested: &str,
     remedy: &str,
     known: Option<&str>,
-    (table, accept): (&[(&str, Body)], &HeaderMap),
+    files: (&[(&str, Body)], &HeaderMap),
     shell: Shell,
 ) -> Response {
     let path = if requested.is_empty() { "index.html" } else { requested };
-    if let Some(response) = packed(table, path, accept) {
+    if let Some(response) = embedded_file::<T>(path, known, files, shell) {
         return response;
-    }
-    if let Some(file) = T::get(path) {
-        return page(path, file.data.into_owned(), known, shell);
     }
     if is_asset(path) {
         return answer(StatusCode::NOT_FOUND, format!("没有这个文件：/{path}"));
@@ -278,6 +297,16 @@ fn embedded<T: RustEmbed>(
         Some(index) => page("index.html", index.data.into_owned(), known, shell),
         None => answer(StatusCode::NOT_FOUND, remedy),
     }
+}
+
+fn embedded_file<T: RustEmbed>(
+    path: &str,
+    known: Option<&str>,
+    (table, accept): (&[(&str, Body)], &HeaderMap),
+    shell: Shell,
+) -> Option<Response> {
+    packed(table, path, accept)
+        .or_else(|| T::get(path).map(|file| page(path, file.data.into_owned(), known, shell)))
 }
 
 /// A file of `table` in the first encoding the request accepts of brotli and
@@ -412,12 +441,18 @@ fn manifest(root: &Path, short: &str) -> Option<Theme> {
 }
 
 pub fn themes(app: &App) -> std::io::Result<Vec<Theme>> {
-    let built_in = Theme {
-        builtin: true,
-        ..serde_json::from_str(include_str!("../target/theme/theme.json"))
-            .expect("the built-in theme manifest must be valid")
-    };
-    let mut list = vec![built_in];
+    let mut list: Vec<Theme> = [
+        (DEFAULT_SHORT, include_str!("../target/theme/theme.json")),
+        (HORIZON_SHORT, include_str!("../target/horizon-neo/theme.json")),
+    ]
+    .into_iter()
+    .map(|(short, data)| {
+        let mut theme: Theme = serde_json::from_str(data).expect("valid built-in theme manifest");
+        assert_eq!(theme.short, short, "built-in theme identifier");
+        theme.builtin = true;
+        theme
+    })
+    .collect();
 
     if let Ok(base) = app.themes.canonicalize() {
         for entry in fs::read_dir(&base)? {
@@ -429,11 +464,11 @@ pub fn themes(app: &App) -> std::io::Result<Vec<Theme>> {
             }
             let Ok(root) = entry.path().canonicalize() else { continue };
             if let Some(theme) = manifest(&root, &short) {
-                // An installed copy of the built-in theme replaces it in the
+                // An installed copy of a built-in theme replaces it in the
                 // list rather than appearing beside it, matching `serve`, which
                 // reads the directory before the binary.
-                if theme.short == "default" {
-                    list[0] = theme;
+                if let Some(builtin) = list.iter_mut().find(|entry| entry.short == theme.short) {
+                    *builtin = theme;
                 } else {
                     list.push(theme);
                 }
@@ -452,8 +487,7 @@ pub fn themes(app: &App) -> std::io::Result<Vec<Theme>> {
 }
 
 pub fn selectable(app: &App, short: &str) -> bool {
-    short.is_empty()
-        || short == "default"
+    matches!(short, "" | DEFAULT_SHORT | HORIZON_SHORT)
         || themes(app).is_ok_and(|list| list.iter().any(|t| t.short == short))
 }
 
@@ -695,7 +729,12 @@ pub fn preview(themes: &Path, short: &str) -> Option<Vec<u8>> {
     }
     // No directory, or one carrying no thumbnail of its own: the built-in theme
     // has its own embedded beside the assets it serves.
-    (short == "default").then(|| DefaultPreview::get(PREVIEW).map(|file| file.data.into_owned())).flatten()
+    match short {
+        DEFAULT_SHORT => DefaultPreview::get(PREVIEW),
+        HORIZON_SHORT => HorizonPreview::get(PREVIEW),
+        _ => None,
+    }
+    .map(|file| file.data.into_owned())
 }
 
 const PREVIEW: &str = "preview.png";
@@ -1277,13 +1316,54 @@ mod tests {
         assert_eq!(get("/assets/index-STALE.js").0, StatusCode::NOT_FOUND);
 
         let listed: Vec<_> = themes(&app).unwrap().into_iter().map(|t| t.short).collect();
-        assert_eq!(listed, ["default", "aurora"]);
+        assert_eq!(listed, [DEFAULT_SHORT, HORIZON_SHORT, "aurora"]);
         for unusable in ["broken", "escape", "inner"] {
             app.db.set("theme", unusable).unwrap();
             assert_eq!(get("/").1, built_in, "{unusable}");
             assert_eq!(get("/assets/app-1.js").0, StatusCode::NOT_FOUND, "{unusable}");
             assert!(themes(&app).unwrap()[0].selected, "{unusable}");
         }
+    }
+
+    #[test]
+    fn horizon_neo_is_selectable_without_an_install_and_can_be_overridden() {
+        let tmp = crate::TempDir::new("horizon-theme");
+        let mut app = App::for_test(crate::db::Db::open(":memory:").unwrap());
+        app.themes = tmp.0.join("themes");
+        app.db.set("theme", HORIZON_SHORT).unwrap();
+        let app = std::sync::Arc::new(app);
+        let get = |path: &str| {
+            let response = block_on(serve(State(app.clone()), HeaderMap::new(), path.parse().unwrap()));
+            assert_eq!(response.status(), StatusCode::OK, "{path}");
+            block_on(axum::body::to_bytes(response.into_body(), usize::MAX)).unwrap()
+        };
+        let listed = || themes(&app).unwrap().into_iter().find(|theme| theme.short == HORIZON_SHORT).unwrap();
+
+        assert!(selectable(&app, HORIZON_SHORT));
+        assert!(listed().builtin && listed().selected);
+        assert!(preview(&app.themes, HORIZON_SHORT).unwrap().starts_with(b"\x89PNG\r\n\x1a\n"));
+        let home = get("/");
+        let html = std::str::from_utf8(&home).unwrap();
+        let script = html
+            .split('"')
+            .find(|part| part.starts_with("/assets/horizon-neo-app-") && part.ends_with(".js"))
+            .unwrap();
+        assert!(std::str::from_utf8(&get(script)).unwrap().contains("bytesRound(b) + '/s'"));
+        assert_eq!(get("/node/7"), home);
+        assert!(!get("/flags/de.svg").is_empty());
+        assert!(!app.themes.exists());
+
+        let override_dir = app.themes.join(HORIZON_SHORT);
+        fs::create_dir_all(override_dir.join("dist")).unwrap();
+        let override_manifest = br#"{"name":"Horizon Neo","short":"horizon-neo","description":"","version":"override","author":"a","url":""}"#;
+        fs::write(override_dir.join("theme.json"), override_manifest).unwrap();
+        fs::write(override_dir.join("dist/index.html"), b"override").unwrap();
+        assert!(!listed().builtin && listed().selected);
+        assert_eq!(get("/"), "override");
+        assert!(!get(script).is_empty());
+        remove(&app.themes, HORIZON_SHORT).unwrap();
+        assert!(listed().builtin && listed().selected);
+        assert_eq!(get("/"), home);
     }
 
     /// The two guards on a theme name, applied together by the settings page:
