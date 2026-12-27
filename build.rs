@@ -35,6 +35,7 @@ fn main() {
         println!("cargo:rustc-cfg=packed_assets");
     }
     let out = PathBuf::from(env::var_os("OUT_DIR").expect("cargo sets OUT_DIR"));
+    write_agent_signing_key(&out);
     let mut code = String::new();
     for (table, dist) in [("ADMIN", "web-admin/dist"), ("THEME", "target/theme/dist")] {
         let mut files = Vec::new();
@@ -56,6 +57,28 @@ fn main() {
         writeln!(code, "];").expect("String");
     }
     fs::write(out.join("packed.rs"), code).expect("write packed.rs");
+}
+
+fn write_agent_signing_key(out: &Path) {
+    println!("cargo:rerun-if-env-changed=AGENT_SIGNING_PUBLIC_KEY");
+    let configured = match env::var("AGENT_SIGNING_PUBLIC_KEY") {
+        Ok(key) => key,
+        Err(env::VarError::NotPresent) => String::new(),
+        Err(e) => panic!("could not read AGENT_SIGNING_PUBLIC_KEY: {e}"),
+    };
+    let hex = if configured.is_empty() {
+        // Trust unmodified upstream assets when they are mirrored in the fork.
+        "9a7c5e29f8795a0a72123ee1f06a9341f29534dbc285b9abbee6a006dc65eeef"
+    } else {
+        configured.as_str()
+    };
+    assert!(
+        hex.len() == 64 && hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')),
+        "AGENT_SIGNING_PUBLIC_KEY must be 64 lowercase hex digits"
+    );
+    let key: [u8; 32] =
+        std::array::from_fn(|i| u8::from_str_radix(&hex[i * 2..i * 2 + 2], 16).expect("validated hex"));
+    fs::write(out.join("agent-signing-key"), key).expect("write agent-signing-key");
 }
 
 /// Every file below `dir`/`relative`, named as a request names it: the path

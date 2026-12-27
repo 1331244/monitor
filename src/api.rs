@@ -2545,7 +2545,7 @@ fn setting_error(app: &App, key: &str, value: &Value) -> Option<String> {
         "favicon" | "touch_icon" if !value.is_empty() => {
             crate::frontend::site_icon(value).err().map(Into::into)
         }
-        "admin_password" if value.len() < 12 => Some("密码至少 12 位".into()),
+        "admin_password" if value.is_empty() => Some("密码不能为空".into()),
         "admin_password" => None,
         "origin_cdn_only" if !matches!(value, "" | "on" | "off") => {
             Some("源站只允许 CDN 访问：取值是 on 或 off".into())
@@ -4526,7 +4526,7 @@ mod tests {
         let stale = random_token();
         app.db.create_session(&sha256(&stale), Utc::now().timestamp() + 3_600).unwrap();
 
-        let body = Json(json!({"admin_password": "a-long-enough-password"}));
+        let body = Json(json!({"admin_password": "7"}));
         let response = save_settings(Admin, axum::extract::State(app.clone()), HeaderMap::new(), body).await;
 
         assert!(!app.db.session_valid(&sha256(&stale)), "sessions must not outlive the old password");
@@ -4577,12 +4577,12 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_short_password_is_refused_and_changes_nothing() {
+    async fn an_empty_password_is_refused_and_changes_nothing() {
         let app = std::sync::Arc::new(app());
         let live = random_token();
         app.db.create_session(&sha256(&live), Utc::now().timestamp() + 3_600).unwrap();
 
-        let body = Json(json!({"admin_password": "short"}));
+        let body = Json(json!({"admin_password": ""}));
         let response = save_settings(Admin, axum::extract::State(app.clone()), HeaderMap::new(), body).await;
 
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
@@ -4718,9 +4718,9 @@ mod tests {
         assert_eq!(save("favicon", "").await.status(), StatusCode::OK, "an empty icon clears it");
         assert_eq!(app.db.get("favicon").as_deref(), Some(""));
 
-        assert_eq!(save("admin_password", "elevenchars").await.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(save("admin_password", "").await.status(), StatusCode::BAD_REQUEST);
         assert!(app.db.get("admin_password_hash").is_none());
-        assert_eq!(save("admin_password", "twelve-chars").await.status(), StatusCode::OK);
+        assert_eq!(save("admin_password", "7").await.status(), StatusCode::OK);
         assert!(app.db.get("admin_password_hash").is_some());
 
         assert_eq!(save("github_client_secret", "s3cret").await.status(), StatusCode::OK);

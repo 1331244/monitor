@@ -16,10 +16,18 @@
 | 仓库 | 说明 |
 |---|---|
 | [monitor](https://github.com/monitor-probe/monitor) | hub：后台、API、公开页宿主 |
-| [agent](https://github.com/monitor-probe/agent) | Linux agent |
+| [agent](https://github.com/1331244/agent) | Linux agent |
 | [monitor-theme-default](https://github.com/monitor-probe/monitor-theme-default) | 内置默认主题 |
 | [themes](https://github.com/monitor-probe/themes) | 主题站：收录第三方主题，提供在线预览 |
 
 ```
 agent (Linux)  ──WebSocket / JSON-RPC 2.0──▶  hub (axum + SQLite)  ──▶  后台 + 状态页
 ```
+
+## 发布 Agent
+
+面板复制的命令从 Hub 取安装脚本，再由 Hub 从 `1331244/agent` 的最新正式 Release 下载并验签。
+Release 需包含 `monitor-agent-x86_64-unknown-linux-musl`、`monitor-agent-aarch64-unknown-linux-musl` 和各自的 `.sig`。
+
+- 镜像上游版本时，可直接上传上游的原版二进制及对应签名。Hub 默认信任上游公钥。
+- 自行构建时，在两个仓库的 Actions Variables 中将 `AGENT_SIGNING_PUBLIC_KEY` 设为同一个 Ed25519 公钥（32 字节，64 个小写十六进制字符）。在 Agent 仓库的 Actions Secrets 中将 `AGENT_SIGNING_KEY` 设为对应的 PEM 私钥。配置后发布 Agent 和 Hub。手动构建 Hub 时，通过同名环境变量传入公钥。

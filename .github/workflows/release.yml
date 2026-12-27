@@ -48,6 +48,9 @@ jobs:
 
       - run: cargo install --locked cross
       - run: cross build --release --locked --target ${{ matrix.target }}
+        env:
+          AGENT_SIGNING_PUBLIC_KEY: ${{ vars.AGENT_SIGNING_PUBLIC_KEY }}
+          CROSS_BUILD_ENV_PASSTHROUGH: AGENT_SIGNING_PUBLIC_KEY
 
       - run: cp "target/${{ matrix.target }}/release/monitor-hub" "monitor-hub-${{ matrix.target }}"
 

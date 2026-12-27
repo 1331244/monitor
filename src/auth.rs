@@ -718,7 +718,7 @@ mod tests {
     async fn a_password_signs_in_only_when_it_matches_and_signing_out_ends_the_session() {
         let _gate = GATE_TESTS.lock().await;
         let app = shared();
-        app.db.replace_password(&hash_password("the-right-password").unwrap()).unwrap();
+        app.db.replace_password(&hash_password("7").unwrap()).unwrap();
         let attempt = |password: &str| {
             let body = Json(LoginBody { password: password.into() });
             login(State(app.clone()), peer(), HeaderMap::new(), body)
@@ -728,7 +728,7 @@ mod tests {
         assert_eq!(wrong.status(), StatusCode::UNAUTHORIZED);
         assert!(wrong.headers().get(header::SET_COOKIE).is_none(), "a wrong password earns no session");
 
-        let right = attempt("the-right-password").await;
+        let right = attempt("7").await;
         assert_eq!(right.status(), StatusCode::OK);
         let cookie = right.headers()[header::SET_COOKIE].to_str().unwrap().to_owned();
         assert!(cookie.contains(&format!("Max-Age={}", SESSION_DAYS * 86_400)), "{cookie}");

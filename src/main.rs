@@ -173,7 +173,7 @@ fn forwarded_proto(headers: &HeaderMap) -> Option<&str> {
 /// Where the agent binaries are published, and where this hub is published. Not
 /// settings: redirecting either implies a fork, which rebuilds these lines
 /// anyway.
-pub const AGENT_REPO: &str = "monitor-probe/agent";
+pub const AGENT_REPO: &str = "1331244/agent";
 pub const HUB_REPO: &str = "monitor-probe/monitor";
 
 /// The one-line installer pasted onto a new VPS.
@@ -290,12 +290,8 @@ impl<S: futures_core::Stream + Unpin> futures_core::Stream for Metered<S> {
     }
 }
 
-/// The key the agent's release job signs each binary with (ed25519, the raw 32
-/// bytes). Rotating it takes a hub release.
-const AGENT_SIGNING_KEY: [u8; 32] = [
-    0x9a, 0x7c, 0x5e, 0x29, 0xf8, 0x79, 0x5a, 0x0a, 0x72, 0x12, 0x3e, 0xe1, 0xf0, 0x6a, 0x93, 0x41, 0xf2,
-    0x95, 0x34, 0xdb, 0xc2, 0x85, 0xb9, 0xab, 0xbe, 0xe6, 0xa0, 0x06, 0xdc, 0x65, 0xee, 0xef,
-];
+/// The raw Ed25519 public key for agent releases. Rotating it takes a hub release.
+const AGENT_SIGNING_KEY: [u8; 32] = *include_bytes!(concat!(env!("OUT_DIR"), "/agent-signing-key"));
 
 /// Far above the 1.8 MB an agent weighs; bounds what a proxy can make the hub
 /// hold, four at a time under [`RELAY_GATE`].
@@ -1587,7 +1583,10 @@ mod tests {
     fn a_github_proxy_prefixes_the_release_url_and_an_empty_one_does_not() {
         let app = app("");
         let direct = release_url(&app, "x86_64");
-        assert!(direct.starts_with("https://github.com/monitor-probe/agent/releases/"), "{direct}");
+        assert_eq!(
+            direct,
+            "https://github.com/1331244/agent/releases/latest/download/monitor-agent-x86_64-unknown-linux-musl"
+        );
 
         for set in ["https://ghfast.top", "https://ghfast.top/", "  https://ghfast.top/  "] {
             app.db.set("github_proxy", set).unwrap();

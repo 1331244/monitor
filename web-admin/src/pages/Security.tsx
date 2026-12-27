@@ -146,13 +146,13 @@ export function Security({ site }: { site: string }) {
             GitHub 不可用时的备用入口。修改后其它设备登录立即失效，当前设备不受影响。
           </p>
         </div>
-        <Field label="新密码" hint="至少 12 位">
+        <Field label="新密码">
           <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
         </Field>
         <div>
           <Button
             size="sm"
-            disabled={password.length < 12}
+            disabled={!password}
             // Every other session ends with the change, so the list is read again.
             onClick={() => save({ admin_password: password }, "密码已修改").then((ok) => { if (ok) { setPassword(""); sessions.load() } })}
           >
