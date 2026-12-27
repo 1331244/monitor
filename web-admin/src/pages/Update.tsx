@@ -51,7 +51,7 @@ const updateStatus: Record<HubUpdateState, string> = {
   idle: "",
   queued: "已提交更新请求，正在等待宿主机处理。",
   running: "正在更新，Hub 重启时连接可能短暂中断。",
-  current: "已在运行最新镜像。",
+  current: "",
   success: "Hub 更新完成。",
   error: "更新未完成，请查看宿主机更新服务日志后重试。",
 }
@@ -64,6 +64,7 @@ function HubVersionCard({ versions, reload }: { versions: Versions; reload: () =
   const [update, setUpdate] = useState<HubUpdate | null>(null)
   const [confirm, setConfirm] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const hasNewVersion = behind(versions.hub, versions.hub_latest)
   const loading = update === null
   const updating = update !== null && updateInProgress(update.state)
 
@@ -115,14 +116,14 @@ function HubVersionCard({ versions, reload }: { versions: Versions; reload: () =
         <h3 className="text-sm font-medium">hub</h3>
         <div className="flex flex-wrap items-center gap-3">
           <VersionPair current={versions.hub} latest={versions.hub_latest} />
-          {behind(versions.hub, versions.hub_latest) && (
+          {hasNewVersion && (
             <Button size="sm" variant="ghost" asChild>
               <a href={releaseUrl("1331244/monitor", versions.hub_latest)} target="_blank" rel="noreferrer">
                 发布说明
               </a>
             </Button>
           )}
-          {update && update.state !== "unavailable" && (
+          {hasNewVersion && update && update.state !== "unavailable" && (
             <Button size="sm" disabled={submitting || updating} onClick={() => setConfirm(true)}>
               {updating ? "更新中" : "在线更新"}
             </Button>
