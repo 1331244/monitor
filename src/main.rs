@@ -290,8 +290,12 @@ impl<S: futures_core::Stream + Unpin> futures_core::Stream for Metered<S> {
     }
 }
 
-/// The raw Ed25519 public key for agent releases. Rotating it takes a hub release.
-const AGENT_SIGNING_KEY: [u8; 32] = *include_bytes!(concat!(env!("OUT_DIR"), "/agent-signing-key"));
+/// The fork's raw Ed25519 public key, empty for a build without a custom key.
+const AGENT_SIGNING_KEY: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/agent-signing-key"));
+const UPSTREAM_AGENT_SIGNING_KEY: [u8; 32] = [
+    0x9a, 0x7c, 0x5e, 0x29, 0xf8, 0x79, 0x5a, 0x0a, 0x72, 0x12, 0x3e, 0xe1, 0xf0, 0x6a, 0x93, 0x41, 0xf2,
+    0x95, 0x34, 0xdb, 0xc2, 0x85, 0xb9, 0xab, 0xbe, 0xe6, 0xa0, 0x06, 0xdc, 0x65, 0xee, 0xef,
+];
 
 /// Far above the 1.8 MB an agent weighs; bounds what a proxy can make the hub
 /// hold, four at a time under [`RELAY_GATE`].
@@ -314,7 +318,27 @@ fn built_for(binary: &[u8], arch: &str) -> bool {
 
 /// Whether the hub may hand `binary` to `install.sh` on an `arch` machine.
 fn relayable(key: &[u8], binary: &[u8], signature: &[u8], arch: &str) -> bool {
-    signed(key, binary, signature) && built_for(binary, arch)
+    use sha2::{Digest, Sha256};
+
+    if !built_for(binary, arch) {
+        return false;
+    }
+    if key.is_empty() {
+        return signed(&UPSTREAM_AGENT_SIGNING_KEY, binary, signature);
+    }
+    if signed(key, binary, signature) {
+        return true;
+    }
+
+    // The first fork release mirrors these exact upstream v1.3.1 assets.
+    // Keep serving them while hubs upgrade to the fork's own signing key.
+    let mirrored_digest = match arch {
+        "aarch64" => "47548fcc523a342bb8615956f24038986ab6a0b01e2af49ead56f5a72818c764",
+        "x86_64" => "4eebdf139f8767865c625668bbe7fa5ce0e7e25d76f755f1f0e6ed85b85db515",
+        _ => return false,
+    };
+    hex::encode(Sha256::digest(binary)) == mirrored_digest
+        && signed(&UPSTREAM_AGENT_SIGNING_KEY, binary, signature)
 }
 
 /// One GET of a release asset, whole, refused past `max` bytes.
@@ -389,7 +413,7 @@ async fn agent_binary(State(app): State<Shared>, Path(arch): Path<String>) -> Re
             fetch_asset(&app, &url, "agent binary", MAX_AGENT_BINARY),
             fetch_asset(&app, &sig, "agent signature", 64),
         )?;
-        if !relayable(&AGENT_SIGNING_KEY, &binary, &signature, &arch) {
+        if !relayable(AGENT_SIGNING_KEY, &binary, &signature, &arch) {
             warn!("{url} does not match its signature or architecture; not relayed");
             return Err(
                 "the agent binary failed its signature check, so the hub refused to relay it".to_owned()
@@ -1178,7 +1202,7 @@ mod tests {
         let mut swapped = binary.clone();
         swapped[5] ^= 1;
         assert!(!signed(key, &swapped, signature.as_ref()), "a replaced binary");
-        assert!(!signed(&AGENT_SIGNING_KEY, &binary, signature.as_ref()), "another key's signature");
+        assert!(!signed(&UPSTREAM_AGENT_SIGNING_KEY, &binary, signature.as_ref()), "another key's signature");
         assert!(!signed(key, &binary, &[]), "no signature");
         let mut elf = vec![0u8; 64];
         elf[18] = 62;

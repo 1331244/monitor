@@ -29,5 +29,6 @@ agent (Linux)  ──WebSocket / JSON-RPC 2.0──▶  hub (axum + SQLite)  ─
 面板复制的命令从 Hub 取安装脚本，再由 Hub 从 `1331244/agent` 的最新正式 Release 下载并验签。
 Release 需包含 `monitor-agent-x86_64-unknown-linux-musl`、`monitor-agent-aarch64-unknown-linux-musl` 和各自的 `.sig`。
 
-- 镜像上游版本时，可直接上传上游的原版二进制及对应签名。Hub 默认信任上游公钥。
-- 自行构建时，在两个仓库的 Actions Variables 中将 `AGENT_SIGNING_PUBLIC_KEY` 设为同一个 Ed25519 公钥（32 字节，64 个小写十六进制字符）。在 Agent 仓库的 Actions Secrets 中将 `AGENT_SIGNING_KEY` 设为对应的 PEM 私钥。配置后发布 Agent 和 Hub。手动构建 Hub 时，通过同名环境变量传入公钥。
+- 自行构建时，在两个仓库的 Actions Variables 中将 `AGENT_SIGNING_PUBLIC_KEY` 设为同一个 Ed25519 公钥（32 字节，64 个小写十六进制字符）。在 Agent 仓库的 Actions Secrets 中将 `AGENT_SIGNING_KEY` 设为对应的 PEM 私钥。手动构建 Hub 时，通过同名环境变量传入公钥。
+- 先发布并部署带新公钥的 Hub，再发布使用该密钥签名的 Agent。配置新公钥的 Hub 也能下载当前镜像的 v1.3.1 原版文件，按文件哈希和上游签名校验。
+- 推送和各自 `Cargo.toml` 版本一致的 `v*` 标签会触发正式发布。手动运行 `release` 工作流可先验证构建，Agent 工作流还会验证签名。
