@@ -90,7 +90,7 @@ jobs:
           cp install-hub.sh bin/
           (cd bin && sha256sum monitor-hub-* install-hub.sh > sha256sums.txt)
           gh release create "$GITHUB_REF_NAME" bin/monitor-hub-* bin/install-hub.sh bin/sha256sums.txt \
-            --generate-notes --repo "$GITHUB_REPOSITORY"
+            --generate-notes --latest --repo "$GITHUB_REPOSITORY"
         env:
           GH_TOKEN: ${{ github.token }}
 
