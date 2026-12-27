@@ -102,7 +102,7 @@ export function Update({ versions, reload, nodes, site, refusal }: {
             <VersionPair current={versions.hub} latest={versions.hub_latest} />
             {behind(versions.hub, versions.hub_latest) && (
               <Button size="sm" variant="ghost" asChild>
-                <a href={releaseUrl("monitor-probe/monitor", versions.hub_latest)} target="_blank" rel="noreferrer">
+                <a href={releaseUrl("1331244/monitor", versions.hub_latest)} target="_blank" rel="noreferrer">
                   发布说明
                 </a>
               </Button>
