@@ -46,13 +46,10 @@ function VersionPair({ current, latest }: { current: string; latest: string }) {
 type HubUpdateState = "unavailable" | "idle" | "queued" | "running" | "current" | "success" | "error"
 type HubUpdate = { state: HubUpdateState }
 
-const updateStatus: Record<HubUpdateState, string> = {
+const updateStatus: Partial<Record<HubUpdateState, string>> = {
   unavailable: "启用宿主机更新服务后，即可在这里更新 Hub。",
-  idle: "",
   queued: "已提交更新请求，正在等待宿主机处理。",
   running: "正在更新，Hub 重启时连接可能短暂中断。",
-  current: "",
-  success: "Hub 更新完成。",
   error: "更新未完成，请查看宿主机更新服务日志后重试。",
 }
 
@@ -67,6 +64,7 @@ function HubVersionCard({ versions, reload }: { versions: Versions; reload: () =
   const hasNewVersion = behind(versions.hub, versions.hub_latest)
   const loading = update === null
   const updating = update !== null && updateInProgress(update.state)
+  const status = update && updateStatus[update.state]
 
   useEffect(() => {
     if (!loading && !updating) return
@@ -130,9 +128,7 @@ function HubVersionCard({ versions, reload }: { versions: Versions; reload: () =
           )}
         </div>
       </div>
-      <p role="status" className="text-xs text-muted-foreground empty:sr-only">
-        {update ? updateStatus[update.state] : ""}
-      </p>
+      <p role="status" className="text-xs text-muted-foreground empty:sr-only">{status}</p>
       {confirm && (
         <ConfirmDialog
           title="在线更新 Hub"
